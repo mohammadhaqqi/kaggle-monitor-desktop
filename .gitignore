@@ -1,0 +1,14 @@
+accounts/
+*.exe
+*.zip
+build/
+build_onefile*/
+dist/
+dist_onefile/
+__pycache__/
+kaggle_status.json
+last_status.json
+notify_topic.txt
+access_token
+*.token
+names.json

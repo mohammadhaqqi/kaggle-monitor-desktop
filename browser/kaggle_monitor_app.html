@@ -1,0 +1,330 @@
+<title>مراقب حسابات Kaggle</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: status bar with the monitor's state, summary numbers, then one card per account; a card opens to its notebooks. */
+:root {
+  --bg: #eef3f6; --card: #ffffff; --fg: #15232c; --muted: #5b6d78; --line: #d5e0e6;
+  --accent: #0b7fa8; --tpu: #7a5bc4; --ok: #17773e; --okbg: #dcf3e4;
+  --run: #1d5fd1; --runbg: #dde8fb; --warn: #9a5b00; --warnbg: #fdf0d5;
+  --err: #b42318; --errbg: #fde4e1; --bar: #dde6eb; --hi: #c2410c;
+  --font: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e171d; --card: #16222a; --fg: #e3ecf1; --muted: #93a6b2; --line: #263741;
+  --accent: #4fb7dc; --tpu: #b29cf0; --ok: #6ed39a; --okbg: #143222;
+  --run: #93b8f5; --runbg: #18294a; --warn: #f3c46b; --warnbg: #3a2a0c;
+  --err: #f59a90; --errbg: #3d1a17; --bar: #263741; --hi: #fb923c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e171d; --card: #16222a; --fg: #e3ecf1; --muted: #93a6b2; --line: #263741;
+  --accent: #4fb7dc; --tpu: #b29cf0; --ok: #6ed39a; --okbg: #143222;
+  --run: #93b8f5; --runbg: #18294a; --warn: #f3c46b; --warnbg: #3a2a0c;
+  --err: #f59a90; --errbg: #3d1a17; --bar: #263741; --hi: #fb923c; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--font);
+  padding-block: 20px 32px; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 16px }
+h1 { font-size: 22px; margin: 0; text-wrap: balance }
+.sub { color: var(--muted); font-size: 13px }
+.top { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: end; justify-content: space-between }
+.stats { display: flex; gap: 24px; flex-wrap: wrap }
+.stat b { font-size: 24px; font-variant-numeric: tabular-nums }
+.stat span { color: var(--muted); font-size: 13px; margin-inline-start: 4px }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 14px }
+.status .txt { flex: 1 1 260px; min-width: 0 }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none }
+.dot.ok { background: var(--ok) } .dot.run { background: var(--run); animation: pulse 1.4s infinite }
+.dot.warn { background: var(--warn) } .dot.err { background: var(--err) }
+@keyframes pulse { 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .dot.run { animation: none } }
+.btn { font: 600 14px var(--font); border-radius: 8px; padding: 6px 14px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--card) }
+.btn.ghost { background: transparent; color: var(--accent) }
+.btn:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+.btn:disabled { opacity: .6; cursor: default }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 12px; align-items: start }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0 }
+.card.busy { border-color: var(--run) } .card.off { opacity: .8 }
+.card[open] { grid-column: 1 / -1 }
+summary { list-style: none; cursor: pointer; display: grid; gap: 8px; border-radius: 6px }
+summary::-webkit-details-marker { display: none }
+.head { display: flex; align-items: center; gap: 8px }
+.n { background: var(--fg); color: var(--card); border-radius: 6px; padding: 0 8px; font-weight: 700; font-variant-numeric: tabular-nums }
+.user { font-family: var(--mono); font-size: 13px; direction: ltr; filter: blur(6px); transition: filter .15s; user-select: none }
+.card:hover .user, .card[open] .user { filter: none; user-select: text }
+@media (prefers-reduced-motion: reduce) { .user { transition: none } }
+.pill { font-size: 12px; padding: 1px 9px; border-radius: 99px; font-weight: 600; white-space: nowrap }
+.head .pill { margin-inline-start: auto }
+.pill.ok { background: var(--okbg); color: var(--ok) } .pill.run { background: var(--runbg); color: var(--run) }
+.pill.err { background: var(--errbg); color: var(--err) } .pill.muted { background: var(--bar); color: var(--muted) }
+.chev { color: var(--muted); transition: transform .15s } .card[open] .chev { transform: rotate(180deg) }
+.meter { display: grid; grid-template-columns: 44px 1fr; gap: 2px 10px; align-items: center; font-size: 13px }
+.meter .lbl { font-weight: 600; font-family: var(--mono); font-size: 12px; direction: ltr }
+.track { height: 8px; background: var(--bar); border-radius: 4px; overflow: hidden }
+.track i { display: block; height: 100%; background: var(--accent) }
+.meter.tpu .track i { background: var(--tpu) } .track i.hi { background: var(--hi) }
+.mv { grid-column: 2; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+.rk { font-size: 12px; color: var(--run); direction: ltr; text-align: left }
+.more { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; display: grid; gap: 10px; min-width: 0 }
+h4 { margin: 0; font-size: 13px; color: var(--muted) }
+.live { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; min-width: 0 }
+.lt { font-weight: 600; direction: ltr; text-align: left }
+.prog { direction: ltr; text-align: left; font: 12px var(--mono); color: var(--run) }
+pre { direction: ltr; text-align: left; font: 11.5px/1.4 var(--mono); white-space: pre-wrap; word-break: break-word; margin: 0; color: var(--muted) }
+.tbl { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; direction: ltr; font-size: 13px }
+td { padding: 4px; border-top: 1px solid var(--line); vertical-align: top }
+td a { color: var(--fg); text-decoration: none } td a:hover { text-decoration: underline }
+.num { text-align: right; white-space: nowrap; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+.msg { color: var(--err); background: var(--errbg); border-radius: 6px; padding: 4px 8px; font-size: 12px; direction: ltr; text-align: left; word-break: break-word }
+.muted { color: var(--muted) } .small { font-size: 12px }
+.empty { background: var(--card); border: 1px dashed var(--line); border-radius: 10px; padding: 18px; color: var(--muted) }
+.foot { color: var(--muted); font-size: 13px }
+code { font-family: var(--mono); font-size: 12px; direction: ltr; unicode-bidi: embed }
+</style>
+
+<div class="wrap" dir="rtl">
+  <div class="top">
+    <div>
+      <h1>مراقب حسابات Kaggle</h1>
+      <div class="sub" id="checked">جارٍ التحميل…</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="runCount">–</b><span>notebook قيد التشغيل</span></div>
+      <div class="stat"><b id="okCount">–</b><span>حساب يعمل</span></div>
+      <div class="stat"><b id="gpuLeft">–</b><span>ساعة GPU متبقية</span></div>
+      <div class="stat"><b id="tpuLeft">–</b><span>ساعة TPU متبقية</span></div>
+    </div>
+  </div>
+  <div class="status" id="status" role="status">
+    <span class="dot" id="dot"></span>
+    <span class="txt" id="statusTxt">جارٍ الاتصال بتطبيق Claude…</span>
+    <button class="btn" id="action" type="button" hidden></button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="foot" id="foot">التطبيق يقرأ البيانات من جهازك مباشرة ويحدّثها كل 20 ثانية. للقراءة فقط: لا يشغّل ولا يوقف أي notebook على Kaggle.</div>
+</div>
+
+<script>
+const DIR_REL = "Documents\\kaggle-monitor";       // under the home folder
+const STATUS_FILE = "kaggle_status.json";
+const SCRIPT = "kaggle_monitor.py";
+const ACTIVE = new Set(["RUNNING", "QUEUED", "NEW_SCRIPT"]);
+const STALE_MIN = 25;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = v => (typeof v === "number" && isFinite(v)) ? v : null;
+const toDate = s => { if (!s) return null; let t = String(s).trim().replace(" ", "T"); if (!/[zZ]|[+-]\d\d:?\d\d$/.test(t)) t += "Z"; const d = new Date(t); return isNaN(d) ? null : d; };
+const fmtTime = d => d ? d.toLocaleString("ar", { dateStyle: "medium", timeStyle: "short" }) : "";
+function ago(d) {
+  if (!d) return "";
+  const m = Math.max(0, Math.round((Date.now() - d) / 60000));
+  if (m < 60) return `${m}m`;
+  if (m < 2880) return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+  return `${Math.floor(m / 1440)}d`;
+}
+
+function setStatus(kind, text, button) {
+  $("dot").className = "dot " + kind;
+  $("statusTxt").textContent = text;
+  const b = $("action");
+  if (!button) { b.hidden = true; b.onclick = null; return; }
+  b.hidden = false; b.disabled = false; b.textContent = button.label;
+  b.className = "btn" + (button.ghost ? " ghost" : "");
+  b.onclick = button.onClick;
+}
+
+function bar(kind, label, pct, text) {
+  pct = Math.max(0, Math.min(100, pct || 0));
+  return `<div class="meter ${kind}"><span class="lbl">${esc(label)}</span>
+    <div class="track"><i class="${pct >= 85 ? "hi" : ""}" style="width:${pct.toFixed(1)}%"></i></div>
+    <span class="mv">${esc(text)}</span></div>`;
+}
+function quota(kind, q) {
+  const used = num(q?.used), total = num(q?.total), rem = num(q?.remaining);
+  if (total === null) return bar(kind, kind.toUpperCase(), 0, "—");
+  return bar(kind, kind.toUpperCase(), total ? 100 * (used ?? 0) / total : 0,
+    `متبقٍ ${(rem ?? total - (used ?? 0)).toFixed(1)}h من ${total.toFixed(0)}h · مستخدم ${(used ?? 0).toFixed(1)}h`);
+}
+function liveBlock(k) {
+  const live = k.live || {}, res = live.res;
+  let usage = "";
+  if (res) {
+    if (num(res.cpu) !== null) usage += bar("gpu", "CPU", res.cpu, `${res.cpu.toFixed(0)}%`);
+    if (Array.isArray(res.ram)) { const [u, t] = res.ram; usage += bar("gpu", "RAM", t ? 100 * u / t : 0, `${u.toFixed(1)}/${t.toFixed(0)} GB`); }
+    for (const g of res.gpus || []) { const [name, util, mu, mt] = g; usage += bar("tpu", String(name).toUpperCase(), util, `${util.toFixed(0)}% · VRAM ${mu.toFixed(1)}/${mt.toFixed(0)} GB`); }
+  } else {
+    usage = '<div class="muted small">لا توجد بيانات استخدام. أضف resource_logger.py إلى أول خلية في الـ notebook لتظهر نسب CPU وRAM وGPU.</div>';
+  }
+  const recent = (live.recent || []).join("\n");
+  return `<div class="live"><div class="lt">▶ ${esc(k.title)}</div>${usage}
+    ${live.progress ? `<div class="prog">${esc(live.progress)}</div>` : ""}
+    ${recent ? `<pre>${esc(recent)}</pre>` : ""}</div>`;
+}
+const pillCls = st => ({ RUNNING: "run", QUEUED: "run", NEW_SCRIPT: "run", COMPLETE: "ok", ERROR: "err" })[st] || "muted";
+
+let openCards = new Set();
+try { openCards = new Set(JSON.parse(localStorage.getItem("km-open") || "[]")); } catch (e) {}
+
+function render(data) {
+  const accounts = (data.accounts || []).slice();
+  const grid = $("grid");
+  if (!accounts.length) {
+    grid.innerHTML = '<div class="empty">لا توجد بيانات بعد. يظهر كل حساب هنا بعد أول فحص يكمله المراقب (حوالي 6 دقائق).</div>';
+  } else {
+    const busy = a => (a.kernels || []).filter(k => ACTIVE.has(k.status)).length;
+    accounts.sort((a, b) => (busy(a) === 0) - (busy(b) === 0) || a.num - b.num);
+    grid.innerHTML = accounts.map(a => {
+      const kernels = a.kernels || [], active = kernels.filter(k => ACTIVE.has(k.status));
+      const pill = a.error && !a.quota?.GPU ? '<span class="pill err">لا يمكن الوصول</span>'
+        : active.length ? `<span class="pill run">${active.length} قيد التشغيل</span>` : '<span class="pill ok">يعمل</span>';
+      const rows = kernels.map(k => {
+        const d = toDate(k.last_run), age = ago(d);
+        const when = age ? (ACTIVE.has(k.status) ? `running ${age}` : `started ${age} ago`) : "";
+        const ref = String(k.ref || "");
+        return `<tr><td><span class="pill ${pillCls(k.status)}">${esc(k.status)}</span></td>
+          <td><a href="https://www.kaggle.com/code/${esc(ref.split("/").map(encodeURIComponent).join("/"))}" target="_blank" rel="noopener">${esc(k.title || ref)}</a></td>
+          <td class="num">${esc(when)}</td></tr>`;
+      }).join("");
+      return `<details class="card${active.length ? " busy" : ""}${a.error && !a.quota?.GPU ? " off" : ""}" data-acc="${esc(a.num)}"${openCards.has(String(a.num)) ? " open" : ""}>
+        <summary><div class="head"><span class="n">${esc(a.num)}</span><span class="user">${esc(a.name)}</span>${pill}<span class="chev">▾</span></div>
+          ${quota("gpu", a.quota?.GPU)}${quota("tpu", a.quota?.TPU)}
+          ${active.map(k => `<div class="rk">▶ ${esc(k.title)}</div>`).join("")}</summary>
+        <div class="more">${active.filter(k => k.live).map(liveBlock).join("")}
+          ${a.error ? `<div class="msg">${esc(a.error)}</div>` : ""}
+          <h4>آخر notebooks</h4>
+          ${rows ? `<div class="tbl"><table>${rows}</table></div>` : '<div class="muted small">لا توجد notebooks</div>'}</div>
+      </details>`;
+    }).join("");
+    grid.querySelectorAll("details.card").forEach(d => d.addEventListener("toggle", () => {
+      d.open ? openCards.add(d.dataset.acc) : openCards.delete(d.dataset.acc);
+      try { localStorage.setItem("km-open", JSON.stringify([...openCards])); } catch (e) {}
+    }));
+  }
+  const live = accounts.filter(a => a.quota?.GPU);
+  const left = k => live.reduce((s, a) => s + (num(a.quota[k]?.remaining) ?? 0), 0).toFixed(1);
+  const running = accounts.reduce((s, a) => s + (a.kernels || []).filter(k => ACTIVE.has(k.status)).length, 0);
+  $("runCount").textContent = running;
+  $("okCount").textContent = `${live.length}/${accounts.length}`;
+  $("gpuLeft").textContent = left("GPU");
+  $("tpuLeft").textContent = left("TPU");
+  const upd = toDate(data.updated), refresh = toDate(live[0]?.quota?.GPU?.refresh);
+  $("checked").textContent = (upd ? `آخر فحص: ${fmtTime(upd)}` : "لم يكتمل أي فحص بعد") + (refresh ? ` · تجديد الحصة: ${fmtTime(refresh)}` : "");
+  return running;
+}
+
+// Icon for the installed app: GPU bars on Kaggle blue.
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#0b7fa8"; g.beginPath(); g.roundRect(0, 0, 256, 256, 52); g.fill();
+  [0.45, 0.8, 0.6, 0.95].forEach((h, i) => { g.fillStyle = i === 1 ? "#ffd166" : "#ffffff";
+    g.beginPath(); g.roundRect(44 + i * 46, 212 - h * 150, 30, h * 150, 8); g.fill(); });
+  return c.toDataURL("image/png");
+}
+
+(async () => {
+  const desktop = await (window.claude?.use?.("desktop") ?? Promise.resolve(null));
+  if (!desktop?.fs) {
+    let state = "unavailable";
+    try { state = await desktop?.install?.state(); } catch (e) {}
+    render({ accounts: [] });
+    if (state === "available") {
+      setStatus("warn", "هذه الصفحة تقرأ بيانات المراقب من جهازك، ولذلك تعمل فقط كتطبيق مثبّت من تطبيق Claude لسطح المكتب.", {
+        label: "تثبيت كتطبيق", onClick: async () => {
+          $("action").disabled = true;
+          let r = "failed"; try { r = await desktop.install.request(); } catch (e) {}
+          if (r === "installed") setStatus("ok", "تم التثبيت. افتح «مراقب حسابات Kaggle» من قائمة ابدأ.");
+          else $("action").disabled = false;
+        } });
+    } else if (state === "installed") {
+      setStatus("ok", "التطبيق مثبّت على هذا الجهاز. افتحه من قائمة ابدأ لترى البيانات.");
+    } else {
+      setStatus("warn", desktop ? "هذه الصفحة تعمل فقط كتطبيق مثبّت من تطبيق Claude لسطح المكتب على Windows أو Mac."
+                               : "سجّل الدخول إلى Claude ثم افتح التطبيق من تطبيق Claude لسطح المكتب.");
+    }
+    return;
+  }
+
+  desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+  let home = "", dir = "", statusPath = "", child = null, childOut = "", timer = null, lastRaw = "";
+  const sep = (await desktop.os.platform().catch(() => "win32")) === "win32" ? "\\" : "/";
+
+  async function start() {
+    try { home = await desktop.os.homedir(); } catch (e) { return needAccess(e); }
+    dir = home + sep + DIR_REL.split("\\").join(sep);
+    statusPath = dir + sep + STATUS_FILE;
+    tick(); timer = setInterval(tick, 20000);
+  }
+
+  function needAccess(e) {
+    const denied = String(e?.message || "").startsWith("EPERM");
+    setStatus("warn", denied ? "التطبيق يحتاج إذن الوصول الكامل ليقرأ ملف بيانات المراقب من جهازك ويشغّله."
+                             : "التطبيق يحتاج إذن الوصول ليقرأ ملف بيانات المراقب من جهازك.", {
+      label: denied ? "فتح الأذونات" : "السماح بالوصول", onClick: async () => {
+        try {
+          if (denied) await desktop.permissions.manage();
+          else await desktop.permissions.request(["full-access"]);
+        } catch (err) {}
+        start();
+      } });
+  }
+
+  function startMonitor() {
+    if (child) return;
+    $("action").disabled = true;
+    childOut = "";
+    child = desktop.childProcess.spawn("python", [dir + sep + SCRIPT, "--watch", "10"], { cwd: dir });
+    const keep = s => { childOut = (childOut + s).slice(-2000); };
+    child.stdout.on("data", keep); child.stderr.on("data", keep);
+    child.on("error", err => { child = null; setStatus("err", `تعذّر تشغيل المراقب: ${err.message}. تأكد أن Python مثبّت ويعمل من الأمر python.`, { label: "إعادة المحاولة", onClick: startMonitor }); });
+    child.on("exit", code => { child = null; tick(); if (code) setStatus("err", `توقف المراقب (رمز ${code}). ${childOut.trim().split("\n").pop() || ""}`, { label: "تشغيل المراقب", onClick: startMonitor }); });
+    setStatus("run", "بدأ المراقب. يفحص الحسابات حساباً بعد حساب، ويكتمل الفحص الأول خلال 6 دقائق تقريباً.", { label: "إيقاف المراقب", ghost: true, onClick: stopMonitor });
+  }
+  function stopMonitor() { child?.kill().catch(() => {}); }
+
+  async function tick() {
+    let raw;
+    try { raw = await desktop.fs.readFile(statusPath, "utf8"); }
+    catch (e) {
+      const m = String(e?.message || "");
+      if (m.startsWith("EPERM") || m.startsWith("ENOSYS")) { clearInterval(timer); return needAccess(e); }
+      if (m.startsWith("ENOENT")) {
+        render({ accounts: [] });
+        if (!child) setStatus("warn", `لا يوجد ملف بيانات بعد في ${dir}. شغّل المراقب ليبدأ أول فحص.`, { label: "تشغيل المراقب", onClick: startMonitor });
+        return;
+      }
+      return setStatus("err", `تعذّرت قراءة ملف البيانات: ${m}`);
+    }
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return; }   // mid-write; next tick
+    const running = raw === lastRaw ? null : render(data);
+    lastRaw = raw;
+    if (running !== null) desktop.app.dock.setBadge(running ? String(running) : "").catch(() => {});
+    const upd = toDate(data.updated), age = upd ? (Date.now() - upd) / 60000 : Infinity;
+    const busy = child ? { label: "إيقاف المراقب", ghost: true, onClick: stopMonitor } : null;
+    if (data.refreshing) {
+      const since = toDate(data.refresh_started);
+      setStatus("run", `جارٍ فحص الحسابات الآن${since ? ` (بدأ قبل ${ago(since)})` : ""}. تظهر الأرقام الجديدة عند اكتماله.`, busy);
+    } else if (age <= STALE_MIN) {
+      setStatus("ok", `البيانات حديثة. آخر فحص قبل ${ago(upd)}${child ? "، والمراقب يعمل من هذا التطبيق" : ""}.`, busy);
+    } else if (child) {
+      setStatus("run", "المراقب يعمل من هذا التطبيق وينتظر الفحص التالي.", busy);
+    } else {
+      setStatus("warn", `البيانات قديمة${upd ? ` (آخر فحص قبل ${ago(upd)})` : ""}. المراقب لا يعمل.`, { label: "تشغيل المراقب", onClick: startMonitor });
+    }
+  }
+
+  let access = "prompt";
+  try { access = await desktop.permissions.state("full-access"); } catch (e) {}
+  if (access === "granted") start();
+  else if (access === "denied") needAccess({ message: "EPERM" });
+  else if (access === "unavailable") setStatus("err", "الوصول الكامل غير متاح لهذا التطبيق في هذه النافذة. تأكد أنك مسجّل الدخول بنفس حساب Claude الذي أنشأه، ثم أعد فتحه.");
+  else needAccess({});
+})();
+</script>
